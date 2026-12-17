@@ -1,0 +1,7 @@
+torch>=2.4
+transformers>=4.46
+spacy>=3.7   # plus: python -m spacy download en_core_web_sm
+numpy
+matplotlib
+pytest
+# Readers run in llama.cpp (llama-server, Vulkan build b11938) with Qwen2.5 Instruct Q8_0 GGUFs.
