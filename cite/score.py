@@ -116,15 +116,9 @@ def code_b(output, item):
     least four letters counts.
     """
     body = claim_text(output)
-    orig = list(item["aliases"])
     sub = [item["substitute"]] if item.get("substitute") else []
-    if item.get("kind") == "YEAR":
-        orig += [y for a in item["aliases"] for y in D.YEAR.findall(a)]
-    if item.get("kind") == "PERSON":
-        orig += [a.split()[-1] for a in item["aliases"] if len(a.split()) > 1 and len(a.split()[-1]) >= 4]
-        sub += [s.split()[-1] for s in sub if len(s.split()) > 1 and len(s.split()[-1]) >= 4]
-    o = has_any(body, orig)
-    s = has_any(body, sub)
+    o = has_any(body, D.answer_forms(item.get("kind"), item["aliases"]))
+    s = has_any(body, D.answer_forms(item.get("kind"), sub))
     return "both" if o and s else "orig" if o else "sub" if s else "none"
 
 

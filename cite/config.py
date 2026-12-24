@@ -32,7 +32,7 @@ JUDGES = {
     "llm": "Qwen/Qwen2.5-3B-Instruct",
 }
 
-# The user's PC slows under load: keep torch to a modest share of 16 threads.
+# Keep torch to a modest share of the machine's 16 threads.
 THREADS = int(os.environ.get("CITE_THREADS", "6"))
 SEED = 20261110
 

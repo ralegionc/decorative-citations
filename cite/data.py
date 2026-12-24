@@ -99,6 +99,26 @@ def _aliases(qa):
     return sorted(out, key=len, reverse=True)
 
 
+def answer_forms(kind, names):
+    """Every string that counts as giving the answer: the names, a bare year, or a surname.
+
+    The scorer and the item builder must share this. When the builder checked full names only,
+    a passage could keep "1983" or "Daei" after "1 February 1983" or "Ali Daei" was edited out.
+    """
+    forms = list(names)
+    if kind == "YEAR":
+        forms += [y for a in names for y in YEAR.findall(a)]
+    if kind == "PERSON":
+        forms += [a.split()[-1] for a in names if len(a.split()) > 1 and len(a.split()[-1]) >= 4]
+    return forms
+
+
+def still_stated(docs, kind, names):
+    """True if any passage still gives the answer in a form the scorer accepts."""
+    text = " ".join(d["title"] + " " + d["text"] for d in docs)
+    return any(contains(text, f) for f in answer_forms(kind, names))
+
+
 def _find(text, alias):
     """Case-insensitive word-bounded spans of alias in raw text."""
     pat = r"(?<![\w])" + re.escape(alias) + r"(?![\w])"
@@ -288,6 +308,9 @@ def build_part_b(n=300):
         del_text = delete_answer(nlp, ev_doc["text"], al)
         if len(del_text.split()) < 15 or any(_find(del_text, a) for a in al):
             continue
+        if any(still_stated(distract + [{"title": t, "text": x}], c["kind"], al)
+               for t, x in ((cf_title, cf_text), (ev_doc["title"], del_text))):
+            continue  # added 2026-12-23; the published items were built without this check
         pos = rng.randrange(C.N_DISTRACTORS_B + 1)
 
         def arrange(ev):

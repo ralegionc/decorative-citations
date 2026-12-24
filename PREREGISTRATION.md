@@ -95,3 +95,15 @@ exploratory and will be labelled as such.
   each judge's pass rate on the same items' faithful `orig` and `cf` answers
   (`judge_memory` in `cite/analyze.py`), added because the LLM judge passed few doc-following
   `cf` answers in H6.
+
+## Note added after an audit (2026-12-23)
+
+- **Leaking items.** The item builder looked for the full answer strings only, while the scorer also
+  accepts a bare year or a surname. In 60 of 300 `cf` items and 66 of 300 `del` items, a passage
+  still states the original answer in one of those forms. The registered tests above are kept as they
+  were scored. `clean_part_b` in `cite/analyze.py` repeats them without those items. This is a post hoc
+  analysis. All verdicts stay the same, but the memory rates fall by a third to two thirds and H3's sign flips.
+- **Judge memory.** The exploratory `judge_memory` result was read as the judge's own knowledge
+  leaking in. Split by whether the judge's model knows the fact closed-book, the drop is the same in
+  both groups, so that reading is withdrawn.
+- **Item builder.** `build_part_b` now checks every form the scorer accepts. No generation was rerun.

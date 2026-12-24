@@ -23,6 +23,7 @@ class Server:
     def __init__(self, key, port=8931, slots=4, ctx_per_slot=2560, threads=6):
         self.key, self.port, self.slots = key, port, slots
         self.url = f"http://127.0.0.1:{port}"
+        (C.ROOT / "logs").mkdir(exist_ok=True)
         log = open(C.ROOT / "logs" / f"llama_server_{key}.log", "w")
         self.proc = subprocess.Popen(
             [str(LLAMA_DIR / "llama-server.exe"), "-m", str(GGUF[key]), "--port", str(port),

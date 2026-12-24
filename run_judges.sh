@@ -4,7 +4,8 @@ cd "$(dirname "$0")"
 export PYTHONIOENCODING=utf-8 CITE_THREADS=4
 lines() { [ -f "$1" ] && wc -l < "$1" || echo 0; }
 wait_for() { until [ "$(lines "$1")" -ge "$2" ]; do sleep 60; done; }
-until grep -q -E "800/800|Traceback" logs/judge_nli_attr.log; do sleep 30; done
+mkdir -p logs
+python -m cite.run_judges --judge nli --what attr
 python -m cite.run_judges --judge minicheck --what attr
 wait_for results/gen_b_3b.jsonl 1200
 python -m cite.run_judges --judge nli --what b

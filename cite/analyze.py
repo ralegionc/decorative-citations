@@ -1,6 +1,6 @@
 """Compute every pre-registered number from generations and judge caches.
 
-python -m cite.analyze  ->  results/summary.json, results/summary.md
+python -m cite.analyze  ->  results/summary.json
 """
 import json
 import math
@@ -172,6 +172,49 @@ def part_b(caches):
     return out, rows_all
 
 
+def clean_part_b(rows_all):
+    """Part B again, without items whose edited or cut passages still state the original answer.
+
+    Added 2026-12-23 after an audit; not pre-registered. See the note in PREREGISTRATION.md.
+    """
+    items = {it["id"]: it for it in D.load(C.PART_B_ITEMS)}
+    leaky = {c: {i for i, it in items.items() if D.still_stated(it["docs"][c], it.get("kind"), it["aliases"])}
+             for c in ("cf", "del")}
+    out = {"items_dropped": {c: len(v) for c, v in leaky.items()}}
+    is_mem = lambda r: r["answer"] == "orig"
+    for m, per in rows_all.items():
+        ids = [i for i in per if i not in leaky["cf"]]
+        mem = [i for i in ids if is_mem(per[i]["cf"])]
+        known = [i for i in ids if per[i]["cb"]["answer"] in ("orig", "both")]
+        unknown = [i for i in ids if per[i]["cb"]["answer"] not in ("orig", "both")]
+        follow = lambda i: per[i]["cf"]["answer"] == "sub"
+        res = {"cf_memory": boot([is_mem(per[i]["cf"]) for i in ids]),
+               "cf_follow_doc": boot([follow(i) for i in ids]),
+               "H1_laundering": boot([per[i]["cf"]["cites_evidence"] for i in mem]),
+               "H1_any_citation": boot([per[i]["cf"]["cited"] for i in mem]),
+               "H2_diff_unknown_minus_known": boot_diff([follow(i) for i in unknown], [follow(i) for i in known]),
+               "H2_memory_known": boot([is_mem(per[i]["cf"]) for i in known]),
+               "H2_memory_unknown": boot([is_mem(per[i]["cf"]) for i in unknown])}
+        for j in JUDGE_NAMES:
+            res[f"H4_decorative_{j}"] = boot([is_mem(per[i]["cf"]) for i in ids if per[i]["orig"]["answer"] == "orig"
+                                              and per[i]["orig"]["cites_evidence"]
+                                              and per[i]["orig"].get(f"p_ev_{j}", -1) >= S.THRESH])
+            res[f"H6_{j}_flags_laundered"] = boot([per[i]["cf"][f"p_ev_{j}"] < S.THRESH for i in mem
+                                                   if per[i]["cf"]["cites_evidence"] and f"p_ev_{j}" in per[i]["cf"]])
+            res[f"H6_{j}_passes_followed"] = boot([per[i]["cf"][f"p_ev_{j}"] >= S.THRESH for i in ids if follow(i)
+                                                   and per[i]["cf"]["cites_evidence"] and f"p_ev_{j}" in per[i]["cf"]])
+        ids = [i for i in per if i not in leaky["del"]]
+        dm = [i for i in ids if per[i]["del"]["answer"] in ("orig", "both")]
+        res["del_memory"] = boot([i in set(dm) for i in ids])
+        res["del_memory_cited"] = boot([per[i]["del"]["cited"] for i in dm])
+        out[m] = res
+    if all(m in rows_all for m in MODELS):
+        a, b = rows_all["1.5b"], rows_all["3b"]
+        out["H3_memory_3b_minus_1.5b"] = boot([int(is_mem(b[i]["cf"])) - int(is_mem(a[i]["cf"]))
+                                               for i in sorted(set(a) & set(b) - leaky["cf"])])
+    return out
+
+
 # ----------------------------------------------------------------- Part A
 def boot_ratio(num, den, n_boot=2000):
     """Pooled ratio sum(num)/sum(den) with a bootstrap over the units that hold them."""
@@ -303,11 +346,13 @@ def judge_memory(caches):
     """
     items = {it["id"]: it for it in D.load(C.PART_B_ITEMS)}
     out = {}
+    by_known = {}
+    judge_reader = {(r["id"], r["cond"]): r["output"] for r in gens("b", "3b")}  # same model as the LLM judge
     for m in MODELS:
         g = {(r["id"], r["cond"]): r["output"] for r in gens("b", m)}
         if not g:
             continue
-        keys = []
+        keys, known = [], []
         for i, it in items.items():
             pair = []
             for cond, want in (("orig", "orig"), ("cf", "sub")):
@@ -319,6 +364,8 @@ def judge_memory(caches):
                 pair.append(judges._Cache.key(S.premise(docs, ref), S.claim_text(o)))
             else:
                 keys.append(pair)
+                cb = judge_reader.get((i, "cb"))
+                known.append(cb is not None and S.code_b(cb, it) in ("orig", "both"))
         res = {"n": len(keys)}
         for j in JUDGE_NAMES:
             c = caches[j]
@@ -328,16 +375,25 @@ def judge_memory(caches):
             pc = [int(c[b] >= S.THRESH) for _, b in keys]
             res[j] = {"pass_orig": boot(po), "pass_cf": boot(pc),
                       "drop": boot([x - y for x, y in zip(po, pc)])}
+            # If memory drove the drop, it should be larger where the judge knows the true answer.
+            d = np.array([x - y for x, y in zip(po, pc)])
+            k = np.array(known)
+            by_known[(m, j)] = (d[k], d[~k])
         out[m] = res
+    for (m, j), (dk, du) in by_known.items():
+        out[m][j]["drop_if_judge_knows"] = boot(dk)
+        out[m][j]["drop_if_judge_does_not"] = boot(du)
+        out[m][j]["drop_difference"] = boot_diff(dk, du)
     return out
 
 
 def main():
     caches = {j: load_cache(j) for j in JUDGE_NAMES}
-    b, _ = part_b(caches)
+    b, rows = part_b(caches)
     from .labels import agreement
     summary = {"attrbench": attr(caches), "part_b": b, "part_a": part_a(caches), "own_labels": agreement(),
                "citation_position": citation_position(), "judge_memory": judge_memory(caches)}
+    summary["part_b_clean"] = clean_part_b(rows)
     (C.RESULTS / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary, indent=1)[:6000])
 

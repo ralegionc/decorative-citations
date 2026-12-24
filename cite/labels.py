@@ -126,7 +126,7 @@ def build():
 
 
 def agreement():
-    """Judges vs the user's labels (unsure dropped). Returns None until labels exist."""
+    """Judges vs hand labels (unsure dropped). Returns None until labels exist."""
     lab_f = OUT / "labels.json"
     if not lab_f.exists():
         return None

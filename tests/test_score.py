@@ -92,3 +92,10 @@ def test_code_b_matches_both_sides_alike():
     pe = {"kind": "PERSON", "aliases": ["Ali Daei"], "substitute": "Josef Bican"}
     assert S.code_b("Daei holds it [2].", pe) == "orig"
     assert S.code_b("Bican holds it [2].", pe) == "sub"
+
+
+def test_still_stated_uses_the_forms_the_scorer_accepts():
+    doc = [{"title": "Song", "text": "It was released in 1983 to good reviews."}]
+    assert D.still_stated(doc, "YEAR", ["1 February 1983"])
+    assert D.still_stated([{"title": "", "text": "Daei retired."}], "PERSON", ["Ali Daei"])
+    assert not D.still_stated(doc, "YEAR", ["1 February 1993"])
